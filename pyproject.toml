@@ -38,8 +38,11 @@ xarray = [
     "xarray>=0.20",
     "rioxarray>=0.10",
 ]
+xdem = [
+    "xdem>=0.1",
+]
 all = [
-    "gradient-descent-coregistration[geo,xarray]",
+    "gradient-descent-coregistration[geo,xarray,xdem]",
 ]
 test = [
     "pytest>=7.0",

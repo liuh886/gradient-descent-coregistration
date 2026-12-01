@@ -43,6 +43,9 @@ pip install .[geo]
 
 # With xarray support
 pip install .[all]
+
+# With xdem support (use GDC's compass search inside xdem's LZD / DhMinimize)
+pip install .[xdem]
 ```
 
 ---
@@ -100,6 +103,51 @@ result = coreg_points_to_dem(
 print(f"Optimal shift: dx={result.dx_px:.3f} px, dy={result.dy_px:.3f} px, dz={result.dz_m:.3f} m")
 print(f"Residual NMAD improvement: {result.nmad_improvement_pct:.1f}%")
 ```
+
+### 3. Use inside xdem (`LZD` + GDC compass)
+
+If you already work in [xdem](https://github.com/GlacioHack/xdem), you can use
+GDC's compass search as the minimizer of xdem's `LZD` coregistration — the
+result stays an xdem object that works with `CoregPipeline`, `apply_matrix`,
+and the rest of xdem. Requires `pip install .[xdem]`.
+
+```python
+from xdem import coreg
+from gdc.adapters.xdem import compass_minimizer
+
+method = coreg.LZD(
+    only_translation=True,
+    fit_minimizer=compass_minimizer,
+    fit_loss_func="nmad",
+)
+method.fit(ref_dem, tba_dem)
+print(method.meta["outputs"]["affine"])  # shift_x, shift_y, shift_z
+```
+
+The same minimizer also plugs into `DhMinimize` — the class this method was
+first contributed to xdem as:
+
+```python
+method = coreg.DhMinimize(fit_minimizer=compass_minimizer)
+```
+
+Two things to know before using it:
+
+- **NMAD cannot see the vertical shift inside LZD.** NMAD is invariant to a
+  constant offset, so with `fit_loss_func="nmad"` the loss does not depend on
+  `shift_z` at all and it stays at 0. The horizontal shifts are recovered
+  correctly. If the vertical shift matters, use `fit_loss_func="linear"`
+  (RMSE) or `DhMinimize`, which takes dz as the median residual — the same
+  reason GDC's own core computes dz as a median instead of optimising it.
+- **Inside LZD, compass is not faster — it is more robust.** LZD's steps are
+  linearized, so a gradient-based minimizer solves each step in a handful of
+  evaluations (11 total on our synthetic test) while compass needs ~260.
+  What compass buys here is the NMAD loss: outlier-resistant fitting where
+  least squares is not. The "4× fewer evaluations" claim in the Origin
+  section is about GDC's own nonlinear point-to-surface objective, not
+  about LZD. The adapter supports translation-only fits (2 or 3
+  parameters); rotation needs xdem's linearized path. Tested against xdem
+  0.2.3.
 
 ---
 
